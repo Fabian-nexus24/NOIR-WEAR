@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, Search, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PRODUCT_CATEGORIES } from "@/lib/admin-dashboard-storage";
+import { uploadProductImage } from "@/lib/product-images";
 import type { Product } from "@/types/product";
 
 type Props = {
@@ -253,7 +254,12 @@ function StockToggle({ inStock, name, onChange }: { inStock: boolean; name: stri
 
 function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (product: NewProduct) => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [imageSource, setImageSource] = useState<"gallery" | "url">("gallery");
+  const [galleryImage, setGalleryImage] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -261,6 +267,31 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  const handleImageSelection = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Choose an image file to continue.");
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Choose an image smaller than 8 MB.");
+      return;
+    }
+
+    setIsUploadingImage(true);
+    setError("");
+    try {
+      setGalleryImage(await uploadProductImage(file));
+    } catch {
+      setError("Could not upload the image. Try another file or use an image URL instead.");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
 
   return (
     <dialog
@@ -273,15 +304,21 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="m-auto max-h-[92vh] w-[min(680px,calc(100%-2rem))] overflow-y-auto border border-neutral-200 bg-white p-0 text-[#0A0A0A] shadow-xl backdrop:bg-black/40"
+      className="m-auto box-border max-h-[calc(100dvh-1rem)] w-[calc(100vw-1.5rem)] max-w-[42.5rem] overflow-y-auto overscroll-contain border border-neutral-200 bg-white p-0 text-[#0A0A0A] shadow-xl backdrop:bg-black/40"
     >
       <form
+        className="min-w-0"
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
           const price = Number(data.get("price"));
           const compareAtValue = String(data.get("compareAtPrice") ?? "").trim();
           const compareAtPrice = compareAtValue ? Number(compareAtValue) : null;
+          const image = imageSource === "gallery" ? galleryImage : imageUrl.trim();
+          if (!image) {
+            setError(imageSource === "gallery" ? "Choose an image from your gallery or use an image URL." : "Enter a product image URL.");
+            return;
+          }
           if (compareAtPrice !== null && compareAtPrice <= price) {
             setError("Compare-at price should be higher than the current price.");
             return;
@@ -293,53 +330,93 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
             price,
             compareAtPrice,
             sizes: String(data.get("sizes") ?? "").split(",").map((size) => size.trim()).filter(Boolean),
-            image: String(data.get("image")).trim(),
+            image,
             inStock: data.get("inStock") === "on",
             description: String(data.get("description") ?? "").trim(),
           });
           event.currentTarget.reset();
+          setGalleryImage("");
+          setImageUrl("");
+          setImageSource("gallery");
         }}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-neutral-200 px-5 py-4 sm:px-6">
-          <div>
+        <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-neutral-200 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="min-w-0">
             <h2 id="add-product-heading" className="text-lg font-semibold">Add Product</h2>
-            <p className="mt-1 text-sm text-neutral-600">Add an item to this browser&apos;s catalogue.</p>
+            <p className="mt-1 text-sm text-neutral-600">Add an item to the NOIR catalogue.</p>
           </div>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close add product form" onClick={onClose} className="rounded-sm">
+          <Button type="button" variant="ghost" size="icon" aria-label="Close add product form" onClick={onClose} className="shrink-0 rounded-sm">
             <X aria-hidden="true" />
           </Button>
         </div>
 
-        <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6">
-          <label className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
+        <div className="grid min-w-0 grid-cols-1 gap-3 p-4 sm:grid-cols-2 sm:gap-4 sm:p-6">
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium sm:col-span-2">
             Name
-            <Input name="name" required maxLength={100} placeholder="e.g. Everyday Essential Hoodie" className="h-11 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
+            <Input name="name" required maxLength={100} placeholder="e.g. Everyday Essential Hoodie" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
           </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Category
-            <select name="category" defaultValue="Shoes" className="h-11 border border-neutral-300 bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]">
+            <select name="category" defaultValue="Shoes" className="h-11 min-w-0 w-full border border-neutral-300 bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]">
               {PRODUCT_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Price (KSh)
-            <Input name="price" type="number" min="0" step="1" required placeholder="3500" className="h-11 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
+            <Input name="price" type="number" min="0" step="1" required placeholder="3500" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
           </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Compare-at / Sale Price (KSh)
-            <Input name="compareAtPrice" type="number" min="0" step="1" placeholder="Optional" className="h-11 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
+            <Input name="compareAtPrice" type="number" min="0" step="1" placeholder="Optional" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
           </label>
-          <label className="flex flex-col gap-2 text-sm font-medium">
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Sizes
-            <Input name="sizes" placeholder="S, M, L, XL or 40, 41, 42" className="h-11 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
+            <Input name="sizes" placeholder="S, M, L, XL or 40, 41, 42" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
           </label>
-          <label className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
-            Image URL
-            <Input name="image" type="url" required placeholder="https://example.com/product.jpg" className="h-11 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
-          </label>
-          <label className="flex flex-col gap-2 text-sm font-medium sm:col-span-2">
+
+          <fieldset className="min-w-0 space-y-3 sm:col-span-2">
+            <legend className="text-sm font-medium">Product image</legend>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Image source">
+              <Button type="button" variant={imageSource === "gallery" ? "default" : "outline"} aria-pressed={imageSource === "gallery"} disabled={isUploadingImage} onClick={() => { setImageSource("gallery"); setError(""); }} className="rounded-sm text-sm shadow-none">
+                <ImagePlus data-icon="inline-start" aria-hidden="true" />
+                Upload from gallery
+              </Button>
+              <Button type="button" variant={imageSource === "url" ? "default" : "outline"} aria-pressed={imageSource === "url"} disabled={isUploadingImage} onClick={() => { setImageSource("url"); setError(""); }} className="rounded-sm text-sm shadow-none">
+                Use image URL
+              </Button>
+            </div>
+
+            {imageSource === "gallery" ? (
+              <div className="min-w-0 border border-dashed border-neutral-300 p-3 sm:p-4">
+                <input ref={fileInputRef} type="file" accept="image/*" onChange={handleImageSelection} className="sr-only" aria-label="Choose product image from gallery" />
+                {galleryImage ? (
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+                    <Image src={galleryImage} alt="Selected product image preview" width={64} height={64} unoptimized className="size-16 shrink-0 bg-neutral-100 object-cover" />
+                    <p className="min-w-0 flex-1 text-sm text-neutral-600">Gallery image ready to use.</p>
+                    <Button type="button" variant="outline" disabled={isUploadingImage} onClick={() => setGalleryImage("")} className="w-full rounded-sm border-neutral-300 bg-white text-sm shadow-none sm:w-auto">Remove image</Button>
+                  </div>
+                ) : (
+                  <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="min-w-0 text-sm text-neutral-600">Select an image saved on your device.</p>
+                    <Button type="button" variant="outline" disabled={isUploadingImage} onClick={() => fileInputRef.current?.click()} className="w-full shrink-0 rounded-sm border-neutral-300 bg-white text-sm shadow-none sm:w-auto">
+                      {isUploadingImage ? <Loader2 data-icon="inline-start" className="animate-spin" aria-hidden="true" /> : <ImagePlus data-icon="inline-start" aria-hidden="true" />}
+                      {isUploadingImage ? "Uploading image…" : "Choose image"}
+                    </Button>
+                  </div>
+                )}
+                <p className="mt-3 text-xs text-neutral-500">JPG, PNG, WebP, or GIF · Up to 8 MB</p>
+              </div>
+            ) : (
+              <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
+                Image URL
+                <Input name="image" type="url" required value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} placeholder="https://example.com/product.jpg" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
+              </label>
+            )}
+          </fieldset>
+
+          <label className="flex min-w-0 flex-col gap-2 text-sm font-medium sm:col-span-2">
             Description <span className="font-normal text-neutral-500">(optional)</span>
-            <textarea name="description" rows={3} className="resize-y border border-neutral-300 px-3 py-2.5 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]" placeholder="Short product description" />
+            <textarea name="description" rows={3} className="w-full min-w-0 resize-y border border-neutral-300 px-3 py-2.5 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]" placeholder="Short product description" />
           </label>
           <label className="flex items-center gap-3 text-sm font-medium sm:col-span-2">
             <input name="inStock" type="checkbox" defaultChecked className="size-4 accent-[#0A0A0A]" />
@@ -348,9 +425,11 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
           {error && <p className="text-sm text-red-700 sm:col-span-2" role="alert">{error}</p>}
         </div>
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-neutral-200 px-5 py-4 sm:px-6">
-          <Button type="button" variant="outline" onClick={onClose} className="rounded-sm border-neutral-300 bg-white text-sm shadow-none">Cancel</Button>
-          <Button type="submit" className="rounded-sm bg-[#0A0A0A] text-sm text-white shadow-none hover:bg-neutral-800">Save Product</Button>
+        <div className="sticky bottom-0 flex flex-col gap-2 border-t border-neutral-200 bg-white px-4 py-3 sm:flex-row sm:justify-end sm:px-6 sm:py-4">
+          <Button type="button" variant="outline" onClick={onClose} className="w-full rounded-sm border-neutral-300 bg-white text-sm shadow-none sm:w-auto">Cancel</Button>
+          <Button type="submit" disabled={isUploadingImage} className="w-full rounded-sm bg-[#0A0A0A] text-sm text-white shadow-none hover:bg-neutral-800 sm:w-auto">
+            {isUploadingImage ? "Uploading image…" : "Save Product"}
+          </Button>
         </div>
       </form>
     </dialog>
