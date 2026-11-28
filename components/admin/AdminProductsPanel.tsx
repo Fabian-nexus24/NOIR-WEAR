@@ -25,10 +25,19 @@ type NewProduct = {
   description: string;
 };
 
+const CREATE_CATEGORY_VALUE = "__create_category__";
+
 export default function AdminProductsPanel({ products, onProductsChange }: Props) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const categories = useMemo(
+    () => Array.from(new Set([
+      ...PRODUCT_CATEGORIES,
+      ...products.map((product) => product.category.trim()).filter(Boolean),
+    ])),
+    [products],
+  );
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -195,7 +204,7 @@ export default function AdminProductsPanel({ products, onProductsChange }: Props
       </div>
       <p className="text-sm text-neutral-500">Product changes are saved to the NOIR catalogue.</p>
 
-      <ProductFormDialog open={isDialogOpen} onClose={() => setIsDialogOpen(false)} onAdd={addProduct} />
+      <ProductFormDialog open={isDialogOpen} onClose={() => setIsDialogOpen(false)} onAdd={addProduct} categories={categories} />
     </section>
   );
 }
@@ -252,10 +261,12 @@ function StockToggle({ inStock, name, onChange }: { inStock: boolean; name: stri
   );
 }
 
-function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (product: NewProduct) => void }) {
+function ProductFormDialog({ open, onClose, onAdd, categories }: { open: boolean; onClose: () => void; onAdd: (product: NewProduct) => void; categories: string[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
+  const [categorySelection, setCategorySelection] = useState<string>(PRODUCT_CATEGORIES[0]);
+  const [customCategory, setCustomCategory] = useState("");
   const [imageSource, setImageSource] = useState<"gallery" | "url">("gallery");
   const [galleryImage, setGalleryImage] = useState("");
   const [imageUrl, setImageUrl] = useState("");
@@ -314,6 +325,12 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
           const price = Number(data.get("price"));
           const compareAtValue = String(data.get("compareAtPrice") ?? "").trim();
           const compareAtPrice = compareAtValue ? Number(compareAtValue) : null;
+          const enteredCategory = (categorySelection === CREATE_CATEGORY_VALUE ? customCategory : categorySelection).trim();
+          if (!enteredCategory) {
+            setError("Choose or enter a category to continue.");
+            return;
+          }
+          const selectedCategory = categories.find((item) => item.toLowerCase() === enteredCategory.toLowerCase()) ?? enteredCategory;
           const image = imageSource === "gallery" ? galleryImage : imageUrl.trim();
           if (!image) {
             setError(imageSource === "gallery" ? "Choose an image from your gallery or use an image URL." : "Enter a product image URL.");
@@ -326,7 +343,7 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
           setError("");
           onAdd({
             name: String(data.get("name")).trim(),
-            category: String(data.get("category")) as Product["category"],
+            category: selectedCategory,
             price,
             compareAtPrice,
             sizes: String(data.get("sizes") ?? "").split(",").map((size) => size.trim()).filter(Boolean),
@@ -338,6 +355,8 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
           setGalleryImage("");
           setImageUrl("");
           setImageSource("gallery");
+          setCategorySelection(PRODUCT_CATEGORIES[0]);
+          setCustomCategory("");
         }}
       >
         <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-neutral-200 bg-white px-4 py-3.5 sm:px-6 sm:py-4">
@@ -357,10 +376,36 @@ function ProductFormDialog({ open, onClose, onAdd }: { open: boolean; onClose: (
           </label>
           <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Category
-            <select name="category" defaultValue="Shoes" className="h-11 min-w-0 w-full border border-neutral-300 bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]">
-              {PRODUCT_CATEGORIES.map((item) => <option key={item} value={item}>{item}</option>)}
+            <select
+              name="categorySelection"
+              value={categorySelection}
+              onChange={(event) => {
+                setCategorySelection(event.target.value);
+                setError("");
+              }}
+              className="h-11 min-w-0 w-full border border-neutral-300 bg-white px-3 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+            >
+              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+              <option value={CREATE_CATEGORY_VALUE}>Create a new category…</option>
             </select>
           </label>
+          {categorySelection === CREATE_CATEGORY_VALUE && (
+            <label className="flex min-w-0 flex-col gap-2 text-sm font-medium sm:col-span-2">
+              New category name
+              <Input
+                name="customCategory"
+                value={customCategory}
+                onChange={(event) => {
+                  setCustomCategory(event.target.value);
+                  setError("");
+                }}
+                required
+                maxLength={48}
+                placeholder="e.g. Jackets"
+                className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]"
+              />
+            </label>
+          )}
           <label className="flex min-w-0 flex-col gap-2 text-sm font-medium">
             Price (KSh)
             <Input name="price" type="number" min="0" step="1" required placeholder="3500" className="h-11 min-w-0 rounded-sm border-neutral-300 text-sm shadow-none focus-visible:ring-[#0A0A0A]" />
