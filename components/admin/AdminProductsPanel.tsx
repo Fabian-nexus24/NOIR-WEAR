@@ -315,7 +315,7 @@ function ProductFormDialog({ open, onClose, onAdd, categories }: { open: boolean
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className="m-auto box-border max-h-[calc(100dvh-1rem)] w-[calc(100vw-1.5rem)] max-w-[42.5rem] overflow-y-auto overscroll-contain border border-neutral-200 bg-white p-0 text-[#0A0A0A] shadow-xl backdrop:bg-black/40"
+      className="fixed inset-0 m-0 box-border h-[100dvh] max-h-[100dvh] w-full max-w-none overflow-x-hidden overflow-y-auto overscroll-contain border-0 bg-white p-0 text-[#0A0A0A] shadow-xl backdrop:bg-black/40 sm:inset-auto sm:m-auto sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100vw-2rem)] sm:max-w-[42.5rem] sm:border"
     >
       <form
         className="min-w-0"
